@@ -2,7 +2,8 @@
 
 Інтерактивний BI-проєкт у Tableau для моніторингу B2G-ринку дизельного пального з позиції потенційного постачальника: оцінка цінового коридору регіону, відстеження конкретного лоту в динаміці та пошук актуальних закупівель із привабливою ціною й обсягом.
 
-[🔗 Переглянути дашборд у Tableau Public](https://public.tableau.com:9443/views/ProzorroProcurementAnalysis-KyivRegion/sheet4?:language=en-US&:sid=&:redirect=auth&:display_count=n&:origin=viz_share_link)
+[🔗 Переглянути дашборд у Tableau Public](https://public.tableau.com/app/profile/ivananalyst/viz/ProzorroProcurementAnalysis-KyivRegion/sheet4   
+)
 
 ---
 

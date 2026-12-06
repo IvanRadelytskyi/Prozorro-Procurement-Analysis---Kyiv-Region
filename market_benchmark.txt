@@ -1,0 +1,66 @@
+DECLARE snapshot_date DATE DEFAULT DATE('2026-12-01');
+
+WITH lot_item_counts AS (
+  SELECT
+    i.tender_id,
+    i.lot_id,
+    COUNT(*) AS all_items_in_lot
+  FROM `adroit-lantern-458719-q4.prozorro_portfolio.items` AS i
+  GROUP BY i.tender_id, i.lot_id
+),
+base_prices AS (
+  SELECT
+    t.tender_id,
+    i.lot_id,
+    t.buyer_name,
+    COALESCE(NULLIF(TRIM(i.delivery_region), ''), 'Не вказано') AS delivery_region,
+    SAFE_DIVIDE(t.estimated_amount, i.quantity) AS price_per_unit
+  FROM `adroit-lantern-458719-q4.prozorro_portfolio.tenders` AS t
+  JOIN `adroit-lantern-458719-q4.prozorro_portfolio.items` AS i
+    ON t.tender_id = i.tender_id
+  JOIN lot_item_counts AS lic
+    ON i.tender_id = lic.tender_id
+   AND (
+     (i.lot_id IS NULL AND lic.lot_id IS NULL)
+     OR i.lot_id = lic.lot_id
+   )
+  WHERE lic.all_items_in_lot = 1
+    AND i.cpv_code = '09130000-9'
+    AND i.quantity > 0
+    AND i.unit_name = 'літр'
+    AND LOWER(i.description) LIKE '%дизель%'
+    AND t.currency = 'UAH'
+    AND DATE(t.created_at, 'Europe/Kyiv') BETWEEN DATE_SUB(snapshot_date, INTERVAL 30 DAY) AND snapshot_date
+    AND SAFE_DIVIDE(t.estimated_amount, i.quantity) > 0
+),
+expanded_scopes AS (
+  SELECT
+    'Київська область' AS market_scope,
+    price_per_unit,
+    tender_id,
+    buyer_name
+  FROM base_prices
+  WHERE delivery_region = 'Київська область'
+
+  UNION ALL
+
+  SELECT
+    'Вся Україна' AS market_scope,
+    price_per_unit,
+    tender_id,
+    buyer_name
+  FROM base_prices
+)
+SELECT
+  market_scope,
+  COUNT(*) AS lots_count,
+  COUNT(DISTINCT tender_id) AS tenders_count,
+  COUNT(DISTINCT buyer_name) AS buyers_count,
+  ROUND(MIN(price_per_unit), 2) AS min_price_per_unit,
+  ROUND(APPROX_QUANTILES(price_per_unit, 100)[OFFSET(25)], 2) AS q1_price_per_unit,
+  ROUND(APPROX_QUANTILES(price_per_unit, 100)[OFFSET(50)], 2) AS median_price_per_unit,
+  ROUND(APPROX_QUANTILES(price_per_unit, 100)[OFFSET(75)], 2) AS q3_price_per_unit,
+  ROUND(MAX(price_per_unit), 2) AS max_price_per_unit,
+  snapshot_date AS snapshot_date
+FROM expanded_scopes
+GROUP BY market_scope, snapshot_date;

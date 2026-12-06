@@ -1,0 +1,75 @@
+DECLARE snapshot_date DATE DEFAULT DATE('2026-12-01');
+
+WITH lot_item_counts AS (
+  SELECT
+    i.tender_id,
+    i.lot_id,
+    COUNT(*) AS all_items_in_lot
+  FROM `adroit-lantern-458719-q4.prozorro_portfolio.items` AS i
+  GROUP BY i.tender_id, i.lot_id
+),
+filtered_items AS (
+  SELECT
+    i.tender_id,
+    i.lot_id,
+    i.item_id,
+    i.description AS item_description,
+    i.cpv_code,
+    i.cpv_description,
+    i.quantity,
+    i.unit_code,
+    i.unit_name,
+    COALESCE(NULLIF(TRIM(i.delivery_region), ''), 'Не вказано') AS delivery_region
+  FROM `adroit-lantern-458719-q4.prozorro_portfolio.items` AS i
+  WHERE i.cpv_code = '09130000-9'
+    AND i.quantity > 0
+    AND i.unit_name = 'літр'
+    AND LOWER(i.description) LIKE '%дизель%'
+    AND TRIM(i.delivery_region) = 'Київська область'
+),
+filtered_tenders AS (
+  SELECT
+    t.tender_id,
+    t.tender_number,
+    t.title AS tender_title,
+    t.buyer_name,
+    COALESCE(NULLIF(TRIM(t.buyer_region), ''), 'Не вказано') AS buyer_region,
+    t.estimated_amount,
+    t.status,
+    DATE(t.created_at, 'Europe/Kyiv') AS announcement_date,
+    t.bid_deadline,
+    t.source_url
+  FROM `adroit-lantern-458719-q4.prozorro_portfolio.tenders` AS t
+  WHERE t.currency = 'UAH'
+    AND t.estimated_amount > 0
+    AND DATE(t.created_at, 'Europe/Kyiv') BETWEEN DATE_SUB(snapshot_date, INTERVAL 30 DAY) AND snapshot_date
+)
+SELECT
+  ft.tender_id,
+  fi.lot_id,
+  ft.tender_number,
+  ft.tender_title,
+  ft.buyer_name,
+  ft.buyer_region,
+  fi.delivery_region,
+  fi.item_description,
+  fi.quantity,
+  fi.unit_name,
+  ft.estimated_amount,
+  ROUND(SAFE_DIVIDE(ft.estimated_amount, fi.quantity), 4) AS estimated_price_per_unit,
+  ft.status,
+  ft.announcement_date,
+  ft.bid_deadline,
+  ft.source_url,
+  snapshot_date AS snapshot_date
+FROM filtered_tenders AS ft
+JOIN filtered_items AS fi
+  ON ft.tender_id = fi.tender_id
+JOIN lot_item_counts AS lic
+  ON fi.tender_id = lic.tender_id
+ AND (
+   (fi.lot_id IS NULL AND lic.lot_id IS NULL)
+   OR fi.lot_id = lic.lot_id
+ )
+WHERE lic.all_items_in_lot = 1
+ORDER BY estimated_price_per_unit ASC;
